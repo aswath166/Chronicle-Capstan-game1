@@ -507,3 +507,187 @@
       this.checkWinLose();
     }
 
+    updateCurrent(dt) {
+      const s = this.state;
+      const sched = s.level.currentSchedule;
+      const totalCycle = sched.reduce((acc, seg) => acc + seg.duration, 0);
+      const tMod = s.time % totalCycle;
+
+      let elapsed = 0;
+      let active = sched[0];
+      let nextSeg = sched[1 % sched.length];
+      let segRemaining = 0;
+
+      for (let i = 0; i < sched.length; i++) {
+        const seg = sched[i];
+        if (tMod < elapsed + seg.duration) {
+          active = seg;
+          nextSeg = sched[(i + 1) % sched.length];
+          segRemaining = elapsed + seg.duration - tMod;
+          break;
+        }
+        elapsed += seg.duration;
+      }
+
+      const prevLabel = s.currentLabel;
+      s.currentForce += (active.force - s.currentForce) * Math.min(1, dt * 4.5);
+      s.currentLabel = active.label;
+      s.surgeWarning = nextSeg.label === "SURGE!" && segRemaining <= 2.0 && active.label !== "SURGE!";
+
+      if (prevLabel !== "SURGE!" && active.label === "SURGE!") {
+        this.sound.playSurgeCue();
+        this.screenShake = 4;
+        this.spawnFloatingText(WIDTH * 0.5, 118, "CURRENT SURGE!", "#a8281c");
+      }
+    }
+
+    updateFadingPlatforms(dt) {
+      const s = this.state;
+      const dormantCutoff = s.level.dormantInkSeconds;
+      const anyHalfway = s.barges.some((b) => b.progress >= 0.92);
+
+      for (const p of s.platforms) {
+        if (p.kind !== "fading") continue;
+
+        if (dormantCutoff > 0 && s.time < dormantCutoff && !anyHalfway) {
+          p.dormant = true;
+          p.state = "solid";
+          p.phaseProgress = 1;
+          continue;
+        }
+
+        if (p.dormant) {
+          p.dormant = false;
+          this.spawnFloatingText(p.x + p.w * 0.5, p.y - 16, "Ink Cycling!", "#a8281c");
+        }
+
+        const cycle = p.cycleSolid + p.cycleWarn + p.cycleFaded;
+        const activeTime = Math.max(0, s.time - (dormantCutoff > 0 ? Math.min(s.time, dormantCutoff) : 0));
+        const t = (activeTime + p.phaseOffset) % cycle;
+
+        if (t < p.cycleSolid) {
+          p.state = "solid";
+          p.phaseProgress = 1 - t / p.cycleSolid;
+        } else if (t < p.cycleSolid + p.cycleWarn) {
+          p.state = "warning";
+          p.phaseProgress = 1 - (t - p.cycleSolid) / p.cycleWarn;
+        } else {
+          p.state = "faded";
+          p.phaseProgress = (t - p.cycleSolid - p.cycleWarn) / p.cycleFaded;
+        }
+      }
+    }
+
+    updateCapstansAndBarges(dt) {
+      const s = this.state;
+      const nearCap = this.findNearestCapstan();
+      const crankForwardHeld =
+        this.keys.has("KeyE") || this.keys.has("KeyJ") || this.keys.has("Enter") || this.mouseDownLeft;
+      const crankReverseHeld = this.keys.has("KeyQ") || this.mouseDownRight;
+
+      s.player.cranking = false;
+      s.player.crankingCapId = null;
+
+      for (const cap of s.capstans) {
+        const barge = s.barges.find((b) => b.id === cap.bargeId);
+        if (!barge) continue;
+
+        const isActive = nearCap && nearCap.id === cap.id && !barge.docked;
+        const crankingFwd = isActive && crankForwardHeld;
+        const crankingRev = isActive && crankReverseHeld && !crankForwardHeld;
+
+        if (crankingFwd || crankingRev) {
+          s.player.cranking = true;
+          s.player.crankingCapId = cap.id;
+          s.player.facing = cap.cx >= s.player.x + s.player.w * 0.5 ? 1 : -1;
+        }
+
+        const prevProgress = barge.progress;
+        const wasAligned = cap.sealAligned;
+
+        if (barge.docked) {
+          barge.vx = 0;
+          continue;
+        }
+
+        if (crankingFwd) {
+          const drag = s.currentForce * 0.14;
+          const speed = Math.max(0.11, cap.haulSpeed - drag);
+          barge.progress = clamp(barge.progress + speed * dt, 0, 1);
+        } else if (crankingRev) {
+          barge.progress = clamp(barge.progress - cap.haulSpeed * 0.85 * dt, 0, 1);
+        } else {
+          const sealAngle = cap.angle % (Math.PI * 0.5);
+          const distToSeal = Math.min(sealAngle, Math.PI * 0.5 - sealAngle);
+          if (distToSeal <= SEAL_WINDOW_RAD) {
+            const nearestQuarter = Math.round(cap.angle / (Math.PI * 0.5)) * (Math.PI * 0.5);
+            const targetProgress = clamp(nearestQuarter / (cap.totalRotations * Math.PI * 2), 0, 1);
+            barge.progress += (targetProgress - barge.progress) * Math.min(1, dt * 16);
+            cap.sealAligned = true;
+          } else {
+            cap.sealAligned = false;
+            const slip = s.currentForce * 0.165;
+            barge.progress = clamp(barge.progress - slip * dt, 0, 1);
+          }
+        }
+
+        cap.angle = barge.progress * cap.totalRotations * Math.PI * 2;
+        const sealRem = cap.angle % (Math.PI * 0.5);
+        const distSealNow = Math.min(sealRem, Math.PI * 0.5 - sealRem);
+        cap.sealAligned = distSealNow <= SEAL_WINDOW_RAD;
+
+        const currentNotch = Math.floor(cap.angle / ((Math.PI * 2) / 12));
+        if (currentNotch !== cap.lastNotch) {
+          const delta = currentNotch - cap.lastNotch;
+          cap.lastNotch = currentNotch;
+          if (delta > 0) {
+            this.sound.playRatchetTick(currentNotch % 3);
+            this.spawnParticles(cap.cx, cap.cy - cap.r, 3, "#f4ce5a", 65);
+          } else if (delta < 0 && !crankingFwd) {
+            this.sound.playUnlatch();
+          }
+        }
+
+        if (!wasAligned && cap.sealAligned && !crankingFwd && !crankingRev && barge.progress > 0.04) {
+          this.sound.playSealLock();
+          s.sealsLockedCount += 1;
+          s.inkBleed = Math.max(0, s.inkBleed - 5);
+          this.spawnParticles(cap.cx, cap.cy, 12, "#d13a2a", 120);
+          this.spawnFloatingText(cap.cx, cap.cy - 42, "WAX SEAL LOCKED! (-5% Ink)", "#2d6a4f");
+        }
+
+        const newX = barge.startX + (barge.targetX - barge.startX) * barge.progress;
+        barge.vx = (newX - barge.x) / dt;
+        barge.x = newX;
+
+        if (barge.progress >= 0.96 && (cap.sealAligned || barge.progress >= 0.995)) {
+          barge.progress = 1;
+          barge.x = barge.targetX;
+          barge.vx = 0;
+          barge.docked = true;
+          cap.angle = cap.totalRotations * Math.PI * 2;
+          cap.sealAligned = true;
+          s.inkBleed = Math.max(0, s.inkBleed - 14);
+          this.sound.playDockBell();
+          this.screenShake = 5;
+          this.spawnParticles(barge.x + barge.w * 0.5, barge.y, 20, "#f4ce5a", 150);
+          this.spawnFloatingText(barge.x + barge.w * 0.5, barge.y - 34, `${barge.label} DOCKED!`, "#2d6a4f");
+        } else if (prevProgress === 0 && barge.progress > 0) {
+          this.spawnFloatingText(cap.cx, cap.cy - 46, "Hauling Anchor Chain...", "#221710");
+        }
+      }
+    }
+
+    updateRingAlignmentFlags() {
+      for (const ring of this.state.rings) {
+        const wasAligned = ring.aligned;
+        const worldKeystone = ring.angle + ring.keystoneLocalAngle;
+        ring.aligned = Math.abs(angleDiff(worldKeystone, ring.targetWorldAngle)) <= RING_ALIGN_WINDOW_RAD;
+        if (!wasAligned && ring.aligned && this.state.time > 0.1) {
+          this.sound.playRingAlign();
+          this.spawnParticles(ring.cx, ring.cy, 16, "#49e086", 130);
+          this.spawnFloatingText(ring.cx, ring.cy - ring.r - 12, `${ring.label} ALIGNED!`, "#2d6a4f");
+        }
+      }
+    }
+
