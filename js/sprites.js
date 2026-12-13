@@ -607,3 +607,179 @@
     ctx.restore();
   }
 
+  function drawInkHazard(ctx, haz, time) {
+    ctx.save();
+    if (haz.kind === "serpent") {
+      const x = haz.x;
+      const y = haz.y;
+      const dir = haz.vx >= 0 ? 1 : -1;
+
+      // Trailing ink blobs
+      for (let i = 3; i >= 0; i--) {
+        const tx = x - dir * i * 9;
+        const ty = y + Math.sin(time * 9 + i * 1.1) * 3;
+        const rad = 11 - i * 2;
+        ctx.fillStyle = i === 0 ? "#171112" : "rgba(25, 17, 19, 0.82)";
+        ctx.beginPath();
+        ctx.arc(tx, ty, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Glowing amber eyes
+      ctx.fillStyle = "#ffcb47";
+      ctx.beginPath();
+      ctx.arc(x + dir * 4, y - 2, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (haz.kind === "wisp") {
+      const pulse = 1 + 0.14 * Math.sin(time * 6 + haz.phase);
+      const r = haz.r * pulse;
+      const grad = ctx.createRadialGradient(haz.x, haz.y, 2, haz.x, haz.y, r + 8);
+      grad.addColorStop(0, "#120c0e");
+      grad.addColorStop(0.65, "rgba(28, 17, 22, 0.92)");
+      grad.addColorStop(1, "rgba(168, 40, 28, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(haz.x, haz.y, r + 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ff5940";
+      ctx.beginPath();
+      ctx.arc(haz.x - 4, haz.y - 2, 2.2, 0, Math.PI * 2);
+      ctx.arc(haz.x + 4, haz.y - 2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawPlayer(ctx, p, time) {
+    ctx.save();
+    if (p.invuln > 0 && Math.floor(time * 18) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
+
+    const cx = p.x + p.w * 0.5;
+    const bottom = p.y + p.h;
+    ctx.translate(cx, bottom);
+    ctx.scale(p.facing, 1);
+
+    const walkCycle = p.onGround && Math.abs(p.vx) > 15 ? Math.sin(time * 16) : 0;
+    const crankCycle = p.cranking ? Math.sin(time * 18) * 4 : 0;
+
+    // Boots
+    ctx.fillStyle = "#2b1c12";
+    ctx.fillRect(-7 + walkCycle * 4, -7, 6, 7);
+    ctx.fillRect(1 - walkCycle * 4, -7, 6, 7);
+
+    // Tunic & Vermilion Scribe Cloak
+    ctx.fillStyle = "#274d6e";
+    ctx.fillRect(-9, -23, 18, 17);
+
+    ctx.fillStyle = PALETTE.vermilion;
+    ctx.beginPath();
+    ctx.moveTo(-11, -24);
+    ctx.lineTo(8, -24);
+    ctx.lineTo(10, -8);
+    ctx.lineTo(-13, -7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Gold sash
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.fillRect(-9, -14, 18, 3);
+
+    // Head & Hood
+    ctx.fillStyle = "#f2d6b3";
+    ctx.beginPath();
+    ctx.arc(1, -29, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Scribe hood + feather quill
+    ctx.fillStyle = PALETTE.vermilion;
+    ctx.beginPath();
+    ctx.arc(-1, -30, 8, Math.PI * 0.75, Math.PI * 1.95);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = "#fff4d9";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-4, -35);
+    ctx.quadraticCurveTo(-11, -43, -15, -40);
+    ctx.stroke();
+
+    // Eye
+    ctx.fillStyle = PALETTE.ink;
+    ctx.beginPath();
+    ctx.arc(4.5, -29.5, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Arm (reaches forward when cranking)
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(2, -20);
+    ctx.lineTo(11 + crankCycle, p.cranking ? -21 : -13);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawMarginaliaEncroachment(ctx, bleedPct, width, height, time) {
+    if (bleedPct <= 1) return;
+    const t = Math.min(1, bleedPct / 100);
+    const creep = 14 + t * 88;
+
+    ctx.save();
+    // Dark ink border creep around edges
+    const leftGrad = ctx.createLinearGradient(0, 0, creep, 0);
+    leftGrad.addColorStop(0, `rgba(18, 12, 14, ${0.42 + t * 0.48})`);
+    leftGrad.addColorStop(1, "rgba(18, 12, 14, 0)");
+    ctx.fillStyle = leftGrad;
+    ctx.fillRect(0, 0, creep, height);
+
+    const rightGrad = ctx.createLinearGradient(width, 0, width - creep, 0);
+    rightGrad.addColorStop(0, `rgba(18, 12, 14, ${0.42 + t * 0.48})`);
+    rightGrad.addColorStop(1, "rgba(18, 12, 14, 0)");
+    ctx.fillStyle = rightGrad;
+    ctx.fillRect(width - creep, 0, creep, height);
+
+    // Animated ink tendrils creeping inward along borders
+    ctx.fillStyle = "rgba(22, 14, 16, 0.75)";
+    for (let y = 80; y < height - 40; y += 54) {
+      const sway = Math.sin(time * 2.2 + y * 0.05) * 8;
+      const len = 8 + t * 44 + sway;
+      ctx.beginPath();
+      ctx.moveTo(0, y - 6);
+      ctx.quadraticCurveTo(len * 0.7, y, len, y + 3);
+      ctx.quadraticCurveTo(len * 0.5, y + 8, 0, y + 9);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(width, y + 18);
+      ctx.quadraticCurveTo(width - len * 0.7, y + 22, width - len, y + 25);
+      ctx.quadraticCurveTo(width - len * 0.5, y + 30, width, y + 31);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  NS.Sprites = {
+    PALETTE,
+    createParchmentCache,
+    drawPlatform,
+    drawCanal,
+    drawMooringTarget,
+    drawBarge,
+    drawGearCoupling,
+    drawPuzzleRing,
+    drawCapstan,
+    drawInkHazard,
+    drawPlayer,
+    drawMarginaliaEncroachment,
+  };
+})(window);
