@@ -136,3 +136,165 @@
     ctx.restore();
   }
 
+  function drawPlatform(ctx, plat, time) {
+    if (plat.kind === "fading") {
+      // Phase states: solid, warning, faded
+      const alpha = plat.state === "solid" ? 1 : plat.state === "warning" ? 0.52 + 0.3 * Math.sin(time * 26) : 0.18;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      if (plat.state === "faded") {
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = PALETTE.inkSoft;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(34, 23, 16, 0.08)";
+        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      } else {
+        const grad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
+        grad.addColorStop(0, plat.state === "warning" ? "#5a3228" : "#251c1b");
+        grad.addColorStop(1, "#130e0d");
+        ctx.fillStyle = grad;
+        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+
+        ctx.strokeStyle = plat.state === "warning" ? PALETTE.vermilionBright : PALETTE.gold;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+
+        // Ink droplet fringe underneath
+        ctx.fillStyle = "#191211";
+        for (let dx = 10; dx < plat.w - 8; dx += 18) {
+          const dropLen = 4 + Math.sin(time * 4 + dx) * 2.5;
+          ctx.beginPath();
+          ctx.arc(plat.x + dx, plat.y + plat.h + dropLen * 0.6, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Small ink-cycle bar above fading platform
+      if (!plat.dormant) {
+        const barW = Math.min(48, plat.w * 0.6);
+        const bx = plat.x + (plat.w - barW) * 0.5;
+        const by = plat.y - 8;
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = "rgba(34,23,16,0.35)";
+        ctx.fillRect(bx, by, barW, 4);
+        ctx.fillStyle = plat.state === "faded" ? "#998569" : plat.state === "warning" ? PALETTE.vermilionBright : PALETTE.goldBright;
+        ctx.fillRect(bx, by, barW * Math.max(0, Math.min(1, plat.phaseProgress || 0)), 4);
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // Solid illuminated masonry/parchment ledge
+    ctx.save();
+    const grad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
+    grad.addColorStop(0, "#d7ba83");
+    grad.addColorStop(0.25, "#be9a5b");
+    grad.addColorStop(1, "#8d6836");
+    ctx.fillStyle = grad;
+    ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+
+    // Gilded top cap
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.fillRect(plat.x, plat.y, plat.w, 4);
+
+    // Border & stone block seams
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+
+    ctx.strokeStyle = "rgba(34, 23, 16, 0.28)";
+    ctx.lineWidth = 1;
+    for (let sx = plat.x + 36; sx < plat.x + plat.w - 10; sx += 36) {
+      ctx.beginPath();
+      ctx.moveTo(sx, plat.y + 4);
+      ctx.lineTo(sx, plat.y + plat.h);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawCanal(ctx, canal, currentForce, currentLabel, time) {
+    const { x, y, w, h } = canal;
+    ctx.save();
+
+    // Water gradient (lapis lazuli illuminated pigment)
+    const waterGrad = ctx.createLinearGradient(x, y, x, y + h);
+    waterGrad.addColorStop(0, "#2d689b");
+    waterGrad.addColorStop(0.4, "#1e4b73");
+    waterGrad.addColorStop(1, "#122f4b");
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(x, y, w, h);
+
+    // Animated water ripples & current flow chevrons
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+
+    const flowDir = currentForce >= 0 ? -1 : 1; // positive current pushes barges left (-x)
+    const flowSpeed = 32 + Math.abs(currentForce) * 160;
+    const shift = (time * flowSpeed * flowDir) % 72;
+
+    ctx.strokeStyle = currentLabel === "SURGE!" ? "rgba(255, 224, 150, 0.42)" : "rgba(218, 239, 255, 0.28)";
+    ctx.lineWidth = 2;
+    for (let wx = x - 72; wx < x + w + 72; wx += 72) {
+      const px = wx + shift;
+      // Wave crest
+      ctx.beginPath();
+      ctx.moveTo(px, y + 10);
+      ctx.quadraticCurveTo(px + 18, y + 3, px + 36, y + 10);
+      ctx.quadraticCurveTo(px + 54, y + 17, px + 72, y + 10);
+      ctx.stroke();
+
+      // Current chevron arrow
+      const cy = y + 36;
+      const dir = flowDir;
+      ctx.beginPath();
+      ctx.moveTo(px + 28 - dir * 7, cy - 6);
+      ctx.lineTo(px + 28 + dir * 7, cy);
+      ctx.lineTo(px + 28 - dir * 7, cy + 6);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Gold/Ink canal rim
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.restore();
+  }
+
+  function drawMooringTarget(ctx, x, y, docked, time) {
+    ctx.save();
+    const pulse = 0.7 + 0.3 * Math.sin(time * 4.5);
+    ctx.strokeStyle = docked ? "#49c97b" : `rgba(244, 206, 90, ${pulse})`;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, y - 48);
+    ctx.lineTo(x, y + 12);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Mooring post & banner
+    ctx.fillStyle = "#5c3c22";
+    ctx.fillRect(x - 5, y - 42, 10, 48);
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x - 5, y - 42, 10, 48);
+
+    ctx.fillStyle = docked ? PALETTE.emerald : PALETTE.vermilion;
+    ctx.beginPath();
+    ctx.moveTo(x + 5, y - 40);
+    ctx.lineTo(x + 30, y - 33);
+    ctx.lineTo(x + 5, y - 26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
