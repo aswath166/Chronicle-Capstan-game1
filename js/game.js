@@ -266,3 +266,244 @@
       this.loadLevel(this.currentLevelNum, false);
     }
 
+    showHome() {
+      this.mouseDownLeft = false;
+      this.mouseDownRight = false;
+      this.keys.clear();
+      this.mode = "home";
+      this.renderHomeGrid();
+      this.showOverlay("home");
+    }
+
+    renderHomeGrid() {
+      if (!this.levelGrid) return;
+      this.levelGrid.innerHTML = "";
+      const unlocked = this.progress.unlockedUpTo;
+
+      for (const meta of Levels.LEVEL_META) {
+        const btn = document.createElement("button");
+        const isUnlocked = meta.number <= unlocked;
+        const bestTime = this.progress.bestTimes[meta.number];
+        const isCleared = bestTime !== undefined;
+        const isCurrent = isUnlocked && !isCleared && meta.number === unlocked;
+
+        btn.type = "button";
+        btn.className = "lvl-card" + (isCleared ? " cleared" : "") + (isCurrent ? " current" : "");
+        btn.disabled = !isUnlocked;
+
+        const statusText = isCleared
+          ? `✓ ${Number(bestTime).toFixed(1)}s`
+          : isUnlocked
+          ? "Ready"
+          : `🔒 Clear ${meta.number - 1}`;
+
+        btn.innerHTML = `
+          <span class="lvl-num">Folio ${meta.roman}</span>
+          <span class="lvl-name">${meta.shortName}</span>
+          <span class="lvl-status">${statusText}</span>
+        `;
+
+        if (isUnlocked) {
+          btn.addEventListener("click", () => this.startLevel(meta.number));
+        }
+
+        this.levelGrid.appendChild(btn);
+      }
+
+      const targetMeta = Levels.LEVEL_META[unlocked - 1];
+      const allCleared = this.progress.bestTimes[Levels.TOTAL_LEVELS] !== undefined;
+      if (allCleared) {
+        this.playCurrentBtn.textContent = `Replay Folio ${targetMeta.roman}`;
+      } else if (unlocked > 1) {
+        this.playCurrentBtn.textContent = `Continue: Folio ${targetMeta.roman}`;
+      } else {
+        this.playCurrentBtn.textContent = "Start Folio I";
+      }
+    }
+
+    loadLevel(levelNum, keepHome = false) {
+      this.currentLevelNum = clamp(levelNum, 1, Levels.TOTAL_LEVELS);
+      const lvl = Levels.buildLevel(this.currentLevelNum);
+
+      this.state = {
+        level: lvl,
+        time: 0,
+        hp: 3,
+        maxHp: 3,
+        inkBleed: 0,
+        sealsLockedCount: 0,
+        currentForce: lvl.currentSchedule[0].force,
+        currentLabel: lvl.currentSchedule[0].label,
+        surgeWarning: false,
+        platforms: lvl.platforms,
+        barges: lvl.barges,
+        capstans: lvl.capstans,
+        rings: lvl.rings,
+        couplings: lvl.couplings,
+        hazards: lvl.hazards,
+        player: {
+          x: lvl.spawn.x,
+          y: lvl.spawn.y,
+          w: 24,
+          h: 36,
+          vx: 0,
+          vy: 0,
+          facing: 1,
+          onGround: false,
+          coyoteTimer: 0,
+          invuln: 0,
+          cranking: false,
+          crankingCapId: null,
+          lastSafeX: lvl.spawn.x,
+          lastSafeY: lvl.spawn.y,
+          standingCarrier: null,
+        },
+      };
+
+      lvl.updateRings(this.state);
+      this.updateRingAlignmentFlags();
+
+      this.particles = [];
+      this.floatingTexts = [];
+      this.screenShake = 0;
+      this.jumpBufferTimer = 0;
+      this.mouseDownLeft = false;
+      this.mouseDownRight = false;
+
+      if (keepHome) {
+        this.mode = "home";
+        this.renderHomeGrid();
+        this.showOverlay("home");
+      } else {
+        this.mode = "playing";
+        this.overlay.classList.remove("visible");
+      }
+    }
+
+    showOverlay(kind, reasonText = "") {
+      this.overlay.classList.add("visible");
+      this.modalCard.classList.remove("modal-fail", "modal-win");
+
+      if (kind === "home") {
+        this.levelSelectView.classList.remove("hidden");
+        this.resultView.classList.add("hidden");
+        this.modalBadge.textContent = "✦ CHRONICLE CAPSTAN ✦";
+        this.overlayTitle.textContent = "Select an Illuminated Folio";
+        this.overlaySubtitle.textContent =
+          "Clear each folio to unlock the next. Lock capstans on crimson wax seals to hold against surges.";
+        return;
+      }
+
+      this.levelSelectView.classList.add("hidden");
+      this.resultView.classList.remove("hidden");
+      this.resultSecondaryBtn.classList.add("hidden");
+
+      const s = this.state;
+      const dockedCount = s.barges.filter((b) => b.docked).length;
+      const alignedCount = s.rings.filter((r) => r.aligned).length;
+
+      this.overlayStats.innerHTML = `
+        <div class="stat-chip">Time: ${s.time.toFixed(1)}s</div>
+        <div class="stat-chip">Barges: ${dockedCount}/${s.barges.length}</div>
+        <div class="stat-chip">Rings: ${alignedCount}/${s.rings.length}</div>
+        <div class="stat-chip">Wax Seals: ${s.sealsLockedCount}</div>
+      `;
+
+      if (kind === "won") {
+        this.modalCard.classList.add("modal-win");
+        const meta = Levels.LEVEL_META[this.currentLevelNum - 1];
+        const hasNext = this.currentLevelNum < Levels.TOTAL_LEVELS;
+
+        this.modalBadge.textContent = "✦ FOLIO SEALED IN GOLD LEAF ✦";
+        this.overlayTitle.textContent = hasNext
+          ? `Folio ${meta.roman} Cleared!`
+          : "Grand Chronicle Complete!";
+        this.overlaySubtitle.textContent = hasNext
+          ? `Folio ${Levels.LEVEL_META[this.currentLevelNum].roman} is now unlocked.`
+          : "All 10 illuminated folios moored and aligned!";
+        this.overlayBody.textContent = hasNext
+          ? "Every barge is moored against the shifting current and all coupled puzzle rings are aligned."
+          : "You mastered every capstan, surge, and marginalia ink trial across all ten folios.";
+
+        if (hasNext) {
+          const nextMeta = Levels.LEVEL_META[this.currentLevelNum];
+          this.resultPrimaryBtn.textContent = `Next: Folio ${nextMeta.roman}`;
+          this.resultSecondaryBtn.textContent = "Replay Folio";
+          this.resultSecondaryBtn.classList.remove("hidden");
+        } else {
+          this.resultPrimaryBtn.textContent = "Replay Folio X";
+        }
+      } else if (kind === "lost") {
+        this.modalCard.classList.add("modal-fail");
+        const meta = Levels.LEVEL_META[this.currentLevelNum - 1];
+        this.modalBadge.textContent = "✦ ROUND FAILED ✦";
+        this.overlayTitle.textContent = "Try Again";
+        this.overlaySubtitle.textContent = reasonText || "Fading marginalia ink overwhelmed the stage.";
+        this.overlayBody.textContent = `Folio ${meta.roman} (${meta.shortName}) was lost to the ink. Lock capstans on Crimson Wax Seals before surges hit and watch fading platform timers.`;
+        this.resultPrimaryBtn.textContent = "Try Again [R]";
+      }
+    }
+
+    loop(now) {
+      const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
+      this.lastFrameTime = now;
+
+      if (this.mode === "playing") {
+        this.accumulator += dt;
+        while (this.accumulator >= FIXED_DT) {
+          this.step(FIXED_DT);
+          this.accumulator -= FIXED_DT;
+        }
+      }
+
+      this.render();
+      requestAnimationFrame((t) => this.loop(t));
+    }
+
+    findNearestCapstan() {
+      const p = this.state.player;
+      const pcx = p.x + p.w * 0.5;
+      const pcy = p.y + p.h * 0.5;
+      let best = null;
+      let bestDist = CAPSTAN_REACH;
+      for (const cap of this.state.capstans) {
+        const d = Math.hypot(pcx - cap.cx, pcy - cap.cy);
+        if (d <= bestDist) {
+          bestDist = d;
+          best = cap;
+        }
+      }
+      return best;
+    }
+
+    step(dt) {
+      const s = this.state;
+      s.time += dt;
+      if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 28);
+      if (this.jumpBufferTimer > 0) this.jumpBufferTimer -= dt;
+      if (s.player.invuln > 0) s.player.invuln = Math.max(0, s.player.invuln - dt);
+
+      this.updateCurrent(dt);
+      this.updateFadingPlatforms(dt);
+
+      const prevRingRects = new Map();
+      for (const ring of s.rings) {
+        ring.platforms.forEach((rp, idx) => {
+          prevRingRects.set(`${ring.id}_${idx}`, ring.getPlatformRect(rp));
+        });
+      }
+      const prevBargeX = new Map();
+      for (const b of s.barges) prevBargeX.set(b.id, b.x);
+
+      this.updateCapstansAndBarges(dt);
+      s.level.updateRings(s);
+      this.updateRingAlignmentFlags();
+
+      this.applyCarrierMotion(prevBargeX, prevRingRects);
+      this.updatePlayer(dt);
+      this.updateHazards(dt);
+      this.updateInkBleed(dt);
+      this.updateParticlesAndText(dt);
+      this.checkWinLose();
+    }
+
