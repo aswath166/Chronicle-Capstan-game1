@@ -477,3 +477,133 @@
     ctx.restore();
   }
 
+  function drawCapstan(ctx, cap, barge, isNear, isCranking, time) {
+    const { cx, cy, r, angle, sealAligned, label } = cap;
+    ctx.save();
+
+    // Anchor chain linking capstan drum to barge
+    if (barge) {
+      const bargeAttachX = barge.x + (barge.chainSide === "left" ? 4 : barge.w - 4);
+      const bargeAttachY = barge.y + 16;
+      ctx.strokeStyle = "#3b2c20";
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([6, 4]);
+      ctx.lineDashOffset = -barge.progress * 90;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 4);
+      // Slight catenary droop when unstrained
+      const midX = (cx + bargeAttachX) * 0.5;
+      const midY = Math.max(cy, bargeAttachY) + 18 * (1 - barge.progress * 0.6);
+      ctx.quadraticCurveTo(midX, midY, bargeAttachX, bargeAttachY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Wooden pedestal legs
+    ctx.fillStyle = "#5c3c22";
+    ctx.fillRect(cx - 18, cy + 10, 8, cap.floorY - (cy + 10));
+    ctx.fillRect(cx + 10, cy + 10, 8, cap.floorY - (cy + 10));
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(cx - 18, cy + 10, 8, cap.floorY - (cy + 10));
+    ctx.strokeRect(cx + 10, cy + 10, 8, cap.floorY - (cy + 10));
+
+    // Alignment glow aura
+    if (sealAligned) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 13 + Math.sin(time * 6) * 2, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(244, 206, 90, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (isNear) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(168, 40, 28, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Ratchet gear wheel (12 teeth)
+    drawGearTeeth(ctx, cx, cy, r + 4, r - 4, 12, angle, "#b7883e", PALETTE.ink);
+
+    // Parchment drum face
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#f2e1b8";
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Rotating spokes & 4 Cardinal Crimson Wax Seals (at 0, 90, 180, 270 deg)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.strokeStyle = "#6e4b2a";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (r - 6), Math.sin(a) * (r - 6));
+      ctx.stroke();
+
+      // Crimson Wax Seal on each spoke rim
+      const sx = Math.cos(a) * (r - 11);
+      const sy = Math.sin(a) * (r - 11);
+      ctx.fillStyle = sealAligned ? "#d93829" : PALETTE.vermilion;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.goldBright;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Center capstan boss
+    ctx.fillStyle = "#3f2a19";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Top Brass Pawl & Alignment Arch (12 o'clock)
+    const pawlDip = isCranking ? Math.sin(time * 28) * 3 : sealAligned ? 3 : 0;
+    ctx.fillStyle = sealAligned ? "#49c97b" : PALETTE.goldBright;
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, cy - r - 12);
+    ctx.lineTo(cx + 8, cy - r - 12);
+    ctx.lineTo(cx, cy - r - 1 + pawlDip);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Label & Prompt
+    ctx.textAlign = "center";
+    ctx.font = "bold 11px Georgia, serif";
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillText(label, cx, cy - r - 20);
+
+    if (sealAligned) {
+      ctx.font = "bold 10px Georgia, serif";
+      ctx.fillStyle = PALETTE.emerald;
+      ctx.fillText("SEAL LOCKED", cx, cy + r + 15);
+    }
+
+    if (isNear) {
+      const promptY = cy - r - 35;
+      ctx.fillStyle = "rgba(34, 23, 16, 0.88)";
+      ctx.fillRect(cx - 72, promptY - 12, 144, 17);
+      ctx.strokeStyle = PALETTE.goldBright;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - 72, promptY - 12, 144, 17);
+      ctx.fillStyle = "#fff4d9";
+      ctx.font = "bold 10px Consolas, monospace";
+      ctx.fillText("[E / Hold Click] Crank", cx, promptY);
+    }
+
+    ctx.restore();
+  }
+
