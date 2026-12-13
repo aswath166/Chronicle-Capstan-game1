@@ -691,3 +691,277 @@
       }
     }
 
+    applyCarrierMotion(prevBargeX, prevRingRects) {
+      const p = this.state.player;
+      if (!p.onGround || !p.standingCarrier) return;
+
+      if (p.standingCarrier.type === "barge") {
+        const b = this.state.barges.find((item) => item.id === p.standingCarrier.id);
+        const oldX = prevBargeX.get(p.standingCarrier.id);
+        if (b && oldX !== undefined) {
+          p.x += b.x - oldX;
+        }
+      } else if (p.standingCarrier.type === "ringPlat") {
+        const ring = this.state.rings.find((r) => r.id === p.standingCarrier.ringId);
+        if (ring) {
+          const rp = ring.platforms[p.standingCarrier.idx];
+          const oldRect = prevRingRects.get(`${ring.id}_${p.standingCarrier.idx}`);
+          if (rp && oldRect) {
+            const newRect = ring.getPlatformRect(rp);
+            p.x += newRect.x - oldRect.x;
+            p.y += newRect.y - oldRect.y;
+          }
+        }
+      }
+    }
+
+    collectSolidRects() {
+      const list = [];
+      for (const plat of this.state.platforms) {
+        if (plat.kind === "fading" && plat.state === "faded") continue;
+        list.push({ type: "plat", id: plat.id, x: plat.x, y: plat.y, w: plat.w, h: plat.h });
+      }
+      for (const b of this.state.barges) {
+        list.push({ type: "barge", id: b.id, x: b.x - 2, y: b.y, w: b.w + 4, h: 12 });
+      }
+      for (const ring of this.state.rings) {
+        ring.platforms.forEach((rp, idx) => {
+          const r = ring.getPlatformRect(rp);
+          list.push({ type: "ringPlat", ringId: ring.id, idx, x: r.x, y: r.y, w: r.w, h: r.h });
+        });
+      }
+      return list;
+    }
+
+    updatePlayer(dt) {
+      const p = this.state.player;
+      const moveLeft = this.keys.has("KeyA") || this.keys.has("ArrowLeft");
+      const moveRight = this.keys.has("KeyD") || this.keys.has("ArrowRight");
+
+      let dir = 0;
+      if (moveLeft) dir -= 1;
+      if (moveRight) dir += 1;
+
+      if (dir !== 0) {
+        p.vx = dir * MOVE_SPEED;
+        p.facing = dir;
+      } else {
+        p.vx *= Math.pow(0.0005, dt);
+        if (Math.abs(p.vx) < 4) p.vx = 0;
+      }
+
+      if (p.onGround) {
+        p.coyoteTimer = COYOTE_TIME;
+      } else if (p.coyoteTimer > 0) {
+        p.coyoteTimer -= dt;
+      }
+
+      if (this.jumpBufferTimer > 0 && p.coyoteTimer > 0) {
+        p.vy = JUMP_VEL;
+        p.onGround = false;
+        p.coyoteTimer = 0;
+        p.standingCarrier = null;
+        this.jumpBufferTimer = 0;
+        this.sound.playJump();
+        this.spawnParticles(p.x + p.w * 0.5, p.y + p.h, 6, "#d4b67d", 75);
+      }
+
+      p.vy = Math.min(920, p.vy + GRAVITY * dt);
+
+      const solids = this.collectSolidRects();
+
+      p.x += p.vx * dt;
+      p.x = clamp(p.x, 34, WIDTH - 34 - p.w);
+
+      for (const r of solids) {
+        if (r.type === "barge" || r.type === "ringPlat") continue;
+        if (rectsOverlap(p, r)) {
+          if (p.vx > 0) p.x = r.x - p.w;
+          else if (p.vx < 0) p.x = r.x + r.w;
+          p.vx = 0;
+        }
+      }
+
+      const wasOnGround = p.onGround;
+      const prevBottom = p.y + p.h;
+      p.y += p.vy * dt;
+      p.onGround = false;
+      p.standingCarrier = null;
+
+      if (p.y < HUD_HEIGHT + 4) {
+        p.y = HUD_HEIGHT + 4;
+        if (p.vy < 0) p.vy = 0;
+      }
+
+      for (const r of solids) {
+        const isOneWay = r.type === "barge" || r.type === "ringPlat";
+        if (isOneWay) {
+          if (
+            p.vy >= 0 &&
+            prevBottom <= r.y + 10 &&
+            p.x + p.w > r.x + 2 &&
+            p.x < r.x + r.w - 2 &&
+            p.y + p.h >= r.y &&
+            p.y + p.h <= r.y + r.h + 12
+          ) {
+            p.y = r.y - p.h;
+            if (!wasOnGround && p.vy > 180) this.sound.playLand();
+            p.vy = 0;
+            p.onGround = true;
+            p.standingCarrier = r;
+          }
+        } else if (rectsOverlap(p, r)) {
+          if (p.vy > 0) {
+            p.y = r.y - p.h;
+            if (!wasOnGround && p.vy > 180) this.sound.playLand();
+            p.vy = 0;
+            p.onGround = true;
+            p.standingCarrier = r;
+            if (r.type === "plat" && !r.id.startsWith("fade")) {
+              p.lastSafeX = clamp(p.x, r.x + 8, r.x + r.w - p.w - 8);
+              p.lastSafeY = r.y - p.h;
+            }
+          } else if (p.vy < 0) {
+            p.y = r.y + r.h;
+            p.vy = 0;
+          }
+        }
+      }
+
+      const canal = this.state.level.canal;
+      if (p.y + p.h > canal.y + 24) {
+        this.damagePlayer(1, "Fell into the Ink Canal!", true);
+      }
+    }
+
+    updateHazards(dt) {
+      const s = this.state;
+      const p = s.player;
+
+      for (const h of s.hazards) {
+        if (h.kind === "serpent") {
+          h.x += h.vx * dt;
+          if (h.x <= h.minX) {
+            h.x = h.minX;
+            h.vx = Math.abs(h.vx);
+          } else if (h.x >= h.maxX) {
+            h.x = h.maxX;
+            h.vx = -Math.abs(h.vx);
+          }
+        } else if (h.kind === "wisp") {
+          h.x = h.baseX + Math.sin(s.time * h.freq + h.phase) * h.ampX;
+          h.y = h.baseY + Math.cos(s.time * h.freq * 1.15 + h.phase) * h.ampY;
+        }
+
+        if (p.invuln <= 0 && circleRectOverlap(h.x, h.y, h.r, p)) {
+          this.damagePlayer(1, "Struck by Marginalia Ink!", false);
+          p.vy = -290;
+          p.vx = (p.x + p.w * 0.5 < h.x ? -1 : 1) * 210;
+        }
+      }
+    }
+
+    damagePlayer(dmg, text, respawnSafe) {
+      const s = this.state;
+      const p = s.player;
+      s.hp = Math.max(0, s.hp - dmg);
+      s.inkBleed = clamp(s.inkBleed + 7, 0, 100);
+      p.invuln = 1.25;
+      this.screenShake = 8;
+      this.sound.playInkHit();
+      this.spawnParticles(p.x + p.w * 0.5, p.y + p.h * 0.5, 16, "#171112", 160);
+      this.spawnFloatingText(p.x + p.w * 0.5, p.y - 16, text, "#a8281c");
+
+      if (respawnSafe && s.hp > 0) {
+        p.x = p.lastSafeX;
+        p.y = p.lastSafeY - 8;
+        p.vx = 0;
+        p.vy = 0;
+      }
+    }
+
+    updateInkBleed(dt) {
+      const s = this.state;
+      const dormant = s.level.dormantInkSeconds;
+      if (dormant > 0 && s.time < dormant) return;
+      s.inkBleed = clamp(s.inkBleed + s.level.inkBleedRate * dt, 0, 100);
+    }
+
+    checkWinLose() {
+      const s = this.state;
+      if (s.hp <= 0) {
+        this.mode = "lost";
+        this.sound.playDefeat();
+        this.showOverlay("lost", "All three Quill Seals were shattered by marginalia ink.");
+        return;
+      }
+      if (s.inkBleed >= 100) {
+        this.mode = "lost";
+        this.sound.playDefeat();
+        this.showOverlay("lost", "Fading marginalia ink overwhelmed the manuscript page.");
+        return;
+      }
+
+      const allDocked = s.barges.every((b) => b.docked);
+      const allAligned = s.rings.every((r) => r.aligned);
+      if (allDocked && allAligned) {
+        this.mode = "won";
+        const prevBest = this.progress.bestTimes[this.currentLevelNum];
+        if (prevBest === undefined || s.time < prevBest) {
+          this.progress.bestTimes[this.currentLevelNum] = Number(s.time.toFixed(1));
+        }
+        if (this.currentLevelNum >= this.progress.unlockedUpTo && this.currentLevelNum < Levels.TOTAL_LEVELS) {
+          this.progress.unlockedUpTo = this.currentLevelNum + 1;
+        }
+        this.saveProgress();
+        this.sound.playVictory();
+        this.showOverlay("won");
+      }
+    }
+
+    spawnParticles(x, y, count, color, speed) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = speed * (0.35 + Math.random() * 0.75);
+        this.particles.push({
+          x,
+          y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 35,
+          life: 0.4 + Math.random() * 0.35,
+          maxLife: 0.75,
+          r: 2 + Math.random() * 2.5,
+          color,
+        });
+      }
+    }
+
+    spawnFloatingText(x, y, text, color) {
+      this.floatingTexts.push({
+        x: clamp(x, 120, WIDTH - 120),
+        y,
+        text,
+        color,
+        life: 1.55,
+        maxLife: 1.55,
+      });
+    }
+
+    updateParticlesAndText(dt) {
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 320 * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) this.particles.splice(i, 1);
+      }
+
+      for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = this.floatingTexts[i];
+        ft.y -= 24 * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+      }
+    }
+
