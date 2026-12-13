@@ -298,3 +298,182 @@
     ctx.restore();
   }
 
+  function drawBarge(ctx, barge, time) {
+    const bob = Math.sin(time * 3.1 + barge.id.length) * 2.2;
+    const bx = barge.x;
+    const by = barge.y + bob;
+    const w = barge.w;
+    const h = barge.h;
+
+    ctx.save();
+
+    // Wake foam when moving
+    if (Math.abs(barge.vx) > 4) {
+      ctx.fillStyle = "rgba(232, 245, 255, 0.45)";
+      const wakeX = barge.vx > 0 ? bx - 10 : bx + w + 4;
+      ctx.beginPath();
+      ctx.ellipse(wakeX, by + h - 4, 12, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Hull
+    ctx.beginPath();
+    ctx.moveTo(bx + 12, by + h);
+    ctx.lineTo(bx + w - 12, by + h);
+    ctx.lineTo(bx + w + 4, by + 8);
+    ctx.lineTo(bx - 4, by + 8);
+    ctx.closePath();
+    const hullGrad = ctx.createLinearGradient(bx, by, bx, by + h);
+    hullGrad.addColorStop(0, "#7b4e29");
+    hullGrad.addColorStop(1, "#442814");
+    ctx.fillStyle = hullGrad;
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Solid deck top (walkable)
+    ctx.fillStyle = barge.docked ? "#54a86e" : PALETTE.gold;
+    ctx.fillRect(bx - 2, by, w + 4, 8);
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.strokeRect(bx - 2, by, w + 4, 8);
+
+    // Ornate cargo scroll & chest on deck center-back (visual depth, doesn't block player)
+    const cx = bx + w * 0.5;
+    ctx.fillStyle = "#c9a86a";
+    ctx.fillRect(cx - 22, by - 14, 24, 14);
+    ctx.strokeRect(cx - 22, by - 14, 24, 14);
+    ctx.fillStyle = barge.docked ? "#4ad682" : PALETTE.vermilion;
+    ctx.beginPath();
+    ctx.arc(cx + 16, by - 8, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Bow shackle ring
+    ctx.strokeStyle = "#d9d0bd";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(bx + (barge.chainSide === "left" ? 4 : w - 4), by + 16, 5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Progress label above barge
+    const pct = Math.round(barge.progress * 100);
+    ctx.font = "bold 11px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillText(barge.docked ? `${barge.label} • DOCKED` : `${barge.label} (${pct}%)`, cx, by - 22);
+
+    ctx.restore();
+  }
+
+  function drawGearCoupling(ctx, x1, y1, x2, y2, active, time) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.strokeStyle = active ? "rgba(244, 206, 90, 0.85)" : "rgba(84, 58, 35, 0.35)";
+    ctx.lineWidth = active ? 3 : 2;
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = active ? -time * 42 : 0;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function drawPuzzleRing(ctx, ring, time) {
+    const { cx, cy, r, angle, aligned, platforms } = ring;
+    ctx.save();
+
+    // Outer gear teeth
+    drawGearTeeth(
+      ctx,
+      cx,
+      cy,
+      r + 8,
+      r - 2,
+      ring.teeth || 24,
+      angle,
+      aligned ? "#d8a83c" : "#9c7438",
+      PALETTE.ink
+    );
+
+    // Ring track body
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r - 22, 0, Math.PI * 2, true);
+    ctx.fillStyle = aligned ? "#ebd494" : "#d8be89";
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Inner astrolabe cross-spokes
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.strokeStyle = "rgba(56, 37, 20, 0.45)";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+      ctx.lineTo(Math.cos(a) * (r - 22), Math.sin(a) * (r - 22));
+      ctx.stroke();
+    }
+
+    // Keystone Seal Emblem on the rotating ring (aligned when at top: -PI/2 local -> targetAngle)
+    const kx = Math.cos(ring.keystoneLocalAngle) * (r - 12);
+    const ky = Math.sin(ring.keystoneLocalAngle) * (r - 12);
+    ctx.fillStyle = aligned ? "#34b86b" : PALETTE.vermilion;
+    ctx.beginPath();
+    ctx.arc(kx, ky, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.goldBright;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Fixed Target Alignment Socket at top of ring (targetWorldAngle)
+    const tx = cx + Math.cos(ring.targetWorldAngle) * (r + 14);
+    const ty = cy + Math.sin(ring.targetWorldAngle) * (r + 14);
+    ctx.fillStyle = aligned ? "#49e086" : PALETTE.goldBright;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty + 8);
+    ctx.lineTo(tx - 7, ty - 5);
+    ctx.lineTo(tx + 7, ty - 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Center hub
+    ctx.fillStyle = aligned ? "#2d6a4f" : "#5e3e22";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#fff5dc";
+    ctx.font = "bold 10px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(ring.label, cx, cy);
+
+    // Draw solid carried rim platforms
+    platforms.forEach((p) => {
+      const worldRect = ring.getPlatformRect(p);
+      ctx.fillStyle = aligned ? "#d7aa3d" : "#b88940";
+      ctx.fillRect(worldRect.x, worldRect.y, worldRect.w, worldRect.h);
+      ctx.fillStyle = PALETTE.goldBright;
+      ctx.fillRect(worldRect.x, worldRect.y, worldRect.w, 3);
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(worldRect.x, worldRect.y, worldRect.w, worldRect.h);
+    });
+
+    ctx.restore();
+  }
+
