@@ -965,3 +965,221 @@
       }
     }
 
+    render() {
+      const ctx = this.ctx;
+      const s = this.state;
+
+      ctx.save();
+      if (this.screenShake > 0) {
+        const sx = (Math.random() - 0.5) * this.screenShake;
+        const sy = (Math.random() - 0.5) * this.screenShake;
+        ctx.translate(sx, sy);
+      }
+
+      ctx.drawImage(this.parchmentBg, 0, 0);
+
+      Sprites.drawCanal(ctx, s.level.canal, s.currentForce, s.currentLabel, s.time);
+      for (const b of s.barges) {
+        Sprites.drawMooringTarget(ctx, b.mooringX, b.mooringY, b.docked, s.time);
+      }
+
+      for (const c of s.couplings) {
+        const from =
+          c.fromType === "capstan"
+            ? s.capstans.find((x) => x.id === c.fromId)
+            : s.rings.find((x) => x.id === c.fromId);
+        const to =
+          c.toType === "ring"
+            ? s.rings.find((x) => x.id === c.toId)
+            : s.capstans.find((x) => x.id === c.toId);
+        if (from && to) {
+          const active =
+            (c.fromType === "capstan" && s.player.crankingCapId === from.id) ||
+            (to.momentum !== undefined && Math.abs(to.momentum) > 0.0004);
+          Sprites.drawGearCoupling(ctx, from.cx, from.cy, to.cx, to.cy, active, s.time);
+        }
+      }
+
+      for (const ring of s.rings) {
+        Sprites.drawPuzzleRing(ctx, ring, s.time);
+      }
+
+      for (const plat of s.platforms) {
+        Sprites.drawPlatform(ctx, plat, s.time);
+      }
+
+      for (const b of s.barges) {
+        Sprites.drawBarge(ctx, b, s.time);
+      }
+
+      const nearCap = this.findNearestCapstan();
+      for (const cap of s.capstans) {
+        const barge = s.barges.find((b) => b.id === cap.bargeId);
+        const isNear = nearCap && nearCap.id === cap.id && !barge.docked;
+        const isCranking = s.player.crankingCapId === cap.id;
+        Sprites.drawCapstan(ctx, cap, barge, isNear, isCranking, s.time);
+      }
+
+      for (const haz of s.hazards) {
+        Sprites.drawInkHazard(ctx, haz, s.time);
+      }
+
+      Sprites.drawPlayer(ctx, s.player, s.time);
+
+      for (const pt of this.particles) {
+        ctx.save();
+        ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (const ft of this.floatingTexts) {
+        ctx.save();
+        ctx.globalAlpha = clamp(ft.life / ft.maxLife, 0, 1);
+        ctx.font = "bold 13px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fff8e8";
+        ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      Sprites.drawMarginaliaEncroachment(ctx, s.inkBleed, WIDTH, HEIGHT, s.time);
+
+      ctx.restore();
+
+      this.renderHud(ctx);
+    }
+
+    renderHud(ctx) {
+      const s = this.state;
+      ctx.save();
+
+      const hudGrad = ctx.createLinearGradient(0, 0, 0, HUD_HEIGHT);
+      hudGrad.addColorStop(0, "#2c1e14");
+      hudGrad.addColorStop(1, "#1b120c");
+      ctx.fillStyle = hudGrad;
+      ctx.fillRect(0, 0, WIDTH, HUD_HEIGHT);
+
+      ctx.strokeStyle = "#c9962c";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, HUD_HEIGHT);
+      ctx.lineTo(WIDTH, HUD_HEIGHT);
+      ctx.stroke();
+
+      // 1. Level Title + Quill Seals
+      ctx.fillStyle = "#f4ce5a";
+      ctx.font = "bold 13px Georgia, serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`${s.level.title} (${s.level.number}/${Levels.TOTAL_LEVELS})`, 16, 23);
+
+      ctx.fillStyle = "#e8d6b3";
+      ctx.font = "11px Georgia, serif";
+      ctx.fillText("Quill Seals:", 16, 46);
+      for (let i = 0; i < s.maxHp; i++) {
+        const sx = 92 + i * 22;
+        const sy = 42;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 7.5, 0, Math.PI * 2);
+        ctx.fillStyle = i < s.hp ? "#c42c1f" : "#3d2c20";
+        ctx.fill();
+        ctx.strokeStyle = i < s.hp ? "#f4ce5a" : "#6c523b";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      // 2. River Current Gauge
+      const curX = 315;
+      ctx.fillStyle = "#e8d6b3";
+      ctx.font = "bold 11px Georgia, serif";
+      ctx.fillText("RIVER CURRENT", curX, 21);
+
+      const isSurge = s.currentLabel === "SURGE!";
+      ctx.fillStyle = isSurge ? "#ff6854" : s.surgeWarning ? "#f4ce5a" : "#9bd0ff";
+      ctx.font = "bold 12px Consolas, monospace";
+      const curText = s.surgeWarning ? `${s.currentLabel} (SURGE SOON)` : s.currentLabel;
+      ctx.fillText(curText, curX, 41);
+
+      ctx.fillStyle = "#39271b";
+      ctx.fillRect(curX, 48, 140, 6);
+      ctx.fillStyle = isSurge ? "#e03e2d" : "#4a92cf";
+      ctx.fillRect(curX, 48, 140 * clamp(s.currentForce / 0.85, 0, 1), 6);
+
+      // 3. Barges & Rings Status
+      const objX = 492;
+      const dockedCount = s.barges.filter((b) => b.docked).length;
+      ctx.fillStyle = "#e8d6b3";
+      ctx.font = "bold 11px Georgia, serif";
+      ctx.fillText(`BARGES MOORED: ${dockedCount}/${s.barges.length}`, objX, 21);
+
+      ctx.font = "bold 11px Consolas, monospace";
+      s.rings.forEach((ring, i) => {
+        const rx = objX + i * 50;
+        const ry = 31;
+        ctx.fillStyle = ring.aligned ? "#2d6a4f" : "#3c2b1e";
+        ctx.fillRect(rx, ry, 44, 21);
+        ctx.strokeStyle = ring.aligned ? "#69e89b" : "#8b673c";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(rx, ry, 44, 21);
+        ctx.fillStyle = ring.aligned ? "#ffffff" : "#e3cfa8";
+        ctx.textAlign = "center";
+        ctx.fillText(ring.aligned ? `${ring.label}✓` : ring.label, rx + 22, ry + 14);
+      });
+      ctx.textAlign = "left";
+
+      // 4. Marginalia Ink Bleed Meter
+      const inkX = 696;
+      ctx.fillStyle = "#e8d6b3";
+      ctx.font = "bold 11px Georgia, serif";
+      const dormantRem = Math.max(0, Math.ceil(s.level.dormantInkSeconds - s.time));
+      const inkLabel =
+        dormantRem > 0
+          ? `INK BLEED: DORMANT (${dormantRem}s)`
+          : `MARGINALIA INK BLEED: ${Math.round(s.inkBleed)}%`;
+      ctx.fillText(inkLabel, inkX, 22);
+
+      ctx.fillStyle = "#3a291c";
+      ctx.fillRect(inkX, 31, 210, 18);
+      const bleedRatio = clamp(s.inkBleed / 100, 0, 1);
+      ctx.fillStyle = s.inkBleed > 75 ? "#d13a2a" : "#1b1417";
+      ctx.fillRect(inkX + 2, 33, 206 * bleedRatio, 14);
+      ctx.strokeStyle = "#c9962c";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(inkX, 31, 210, 18);
+
+      // 5. Home, Restart & Audio HUD Buttons
+      for (const btn of this.hudButtons) {
+        const hovered =
+          this.mousePos.x >= btn.x &&
+          this.mousePos.x <= btn.x + btn.w &&
+          this.mousePos.y >= btn.y &&
+          this.mousePos.y <= btn.y + btn.h;
+
+        ctx.fillStyle = btn.id === "home" ? (hovered ? "#9e291d" : "#7c1e15") : hovered ? "#4f3723" : "#342316";
+        ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+        ctx.strokeStyle = btn.id === "home" ? "#f4ce5a" : "#9c7438";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
+
+        let text = btn.label;
+        if (btn.id === "mute") text = this.sound.muted ? "Muted [M]" : "Audio [M]";
+
+        ctx.fillStyle = "#fff3d6";
+        ctx.font = "bold 11px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillText(text, btn.x + btn.w * 0.5, btn.y + 21);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  root.addEventListener("DOMContentLoaded", () => {
+    NS.game = new ChronicleGame();
+  });
+})(window);
