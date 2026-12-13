@@ -555,3 +555,139 @@
           ],
         });
 
+      case 6:
+        return buildStandardTwoCapstan({
+          number: 6,
+          subtitle: "Stronger surges test your wax-seal locks while an ink wisp guards the gap.",
+          dormantInkSeconds: 0,
+          inkBleedRate: 0.92,
+          ringCount: 3,
+          currentSchedule: [
+            { duration: 6.0, force: 0.28, label: "EBB" },
+            { duration: 4.4, force: 0.68, label: "SURGE!" },
+            { duration: 5.0, force: 0.14, label: "CALM" },
+          ],
+          platforms: [
+            { id: "west_pier", kind: "solid", x: 42, y: 540, w: 220, h: 160 },
+            { id: "mid_pier", kind: "solid", x: 635, y: 510, w: 180, h: 190 },
+            makeFading("fade_6a", 830, 448, 88, 2.15, 0.85, 1.25, 0),
+            makeFading("fade_6b", 936, 396, 88, 2.15, 0.85, 1.25, 2.1),
+            { id: "east_sanctum", kind: "solid", x: 1044, y: 355, w: 194, h: 26 },
+          ],
+          hazards: [
+            { id: "s6_1", kind: "serpent", x: 680, y: 498, minX: 648, maxX: 800, vx: 96, r: 12 },
+            { id: "w6_1", kind: "wisp", baseX: 915, baseY: 365, x: 915, y: 365, ampX: 16, ampY: 54, freq: 1.75, phase: 0.3, r: 13 },
+          ],
+        });
+
+      case 7:
+        return buildTripleAqueduct({
+          number: 7,
+          subtitle: "Three capstans & three barges across the Triple Aqueduct.",
+          inkBleedRate: 0.88,
+          currentSchedule: [
+            { duration: 6.5, force: 0.25, label: "EBB" },
+            { duration: 4.4, force: 0.64, label: "SURGE!" },
+            { duration: 5.5, force: 0.15, label: "CALM" },
+          ],
+          platforms: [
+            { id: "west_pier", kind: "solid", x: 42, y: 535, w: 155, h: 165 },
+            { id: "mid_west", kind: "solid", x: 468, y: 505, w: 138, h: 195 },
+            { id: "mid_east_arch", kind: "solid", x: 868, y: 495, w: 94, h: 20 },
+            makeFading("fade_7", 974, 430, 90, 2.25, 0.85, 1.2, 0),
+            { id: "east_sanctum", kind: "solid", x: 1082, y: 370, w: 156, h: 24 },
+          ],
+          hazards: [
+            { id: "w7_1", kind: "wisp", baseX: 332, baseY: 428, x: 332, y: 428, ampX: 36, ampY: 22, freq: 1.5, phase: 0.8, r: 12 },
+            { id: "s7_1", kind: "serpent", x: 890, y: 483, minX: 878, maxX: 952, vx: 65, r: 11 },
+          ],
+        });
+
+      case 8:
+        return buildStandardTwoCapstan({
+          number: 8,
+          subtitle: "Ascend a three-step staircase of fading marginalia ink.",
+          dormantInkSeconds: 0,
+          inkBleedRate: 0.96,
+          ringCount: 3,
+          currentSchedule: [
+            { duration: 6.0, force: 0.28, label: "EBB" },
+            { duration: 4.5, force: 0.7, label: "SURGE!" },
+            { duration: 5.0, force: 0.14, label: "CALM" },
+          ],
+          platforms: [
+            { id: "west_pier", kind: "solid", x: 42, y: 540, w: 220, h: 160 },
+            { id: "mid_pier", kind: "solid", x: 625, y: 515, w: 115, h: 185 },
+            makeFading("fade_8a", 756, 462, 82, 2.05, 0.8, 1.2, 0),
+            makeFading("fade_8b", 854, 412, 82, 2.05, 0.8, 1.2, 1.35),
+            makeFading("fade_8c", 952, 372, 82, 2.05, 0.8, 1.2, 2.7),
+            { id: "east_sanctum", kind: "solid", x: 1052, y: 355, w: 186, h: 26 },
+          ],
+          hazards: [
+            { id: "s8_1", kind: "serpent", x: 660, y: 503, minX: 636, maxX: 726, vx: 78, r: 11 },
+            { id: "w8_1", kind: "wisp", baseX: 280, baseY: 425, x: 280, y: 425, ampX: 34, ampY: 22, freq: 1.55, phase: 1.9, r: 12 },
+            { id: "w8_2", kind: "wisp", baseX: 902, baseY: 345, x: 902, y: 345, ampX: 22, ampY: 52, freq: 1.85, phase: 0.2, r: 12 },
+          ],
+        });
+
+      case 9:
+        return buildStandardTwoCapstan({
+          number: 9,
+          subtitle: "Fierce iron-gall surges punish unsealed capstans — time every wax lock.",
+          dormantInkSeconds: 0,
+          inkBleedRate: 1.02,
+          ringCount: 3,
+          cap2X: 1175,
+          currentSchedule: [
+            { duration: 5.5, force: 0.34, label: "EBB" },
+            { duration: 4.5, force: 0.78, label: "SURGE!" },
+            { duration: 4.8, force: 0.16, label: "CALM" },
+          ],
+          platforms: [
+            { id: "west_pier", kind: "solid", x: 42, y: 540, w: 220, h: 160 },
+            { id: "mid_pier", kind: "solid", x: 630, y: 510, w: 185, h: 190 },
+            makeFading("fade_9a", 830, 448, 86, 1.95, 0.78, 1.2, 0),
+            makeFading("fade_9b", 934, 395, 86, 1.95, 0.78, 1.2, 1.95),
+            { id: "east_sanctum", kind: "solid", x: 1036, y: 355, w: 202, h: 26 },
+          ],
+          hazards: [
+            { id: "s9_1", kind: "serpent", x: 675, y: 498, minX: 642, maxX: 800, vx: 105, r: 12 },
+            { id: "s9_2", kind: "serpent", x: 1060, y: 343, minX: 1046, maxX: 1112, vx: 68, r: 11 },
+            { id: "w9_1", kind: "wisp", baseX: 280, baseY: 420, x: 280, y: 420, ampX: 38, ampY: 26, freq: 1.7, phase: 2.4, r: 12 },
+            { id: "w9_2", kind: "wisp", baseX: 912, baseY: 365, x: 912, y: 365, ampX: 18, ampY: 58, freq: 1.9, phase: 0.6, r: 13 },
+          ],
+        });
+
+      case 10:
+      default:
+        return buildTripleAqueduct({
+          number: 10,
+          subtitle: "Finale: Moor all three royal barges & align all three coupled rings under siege.",
+          inkBleedRate: 1.06,
+          currentSchedule: [
+            { duration: 5.5, force: 0.34, label: "EBB" },
+            { duration: 4.5, force: 0.8, label: "SURGE!" },
+            { duration: 4.5, force: 0.16, label: "CALM" },
+          ],
+          platforms: [
+            { id: "west_pier", kind: "solid", x: 42, y: 535, w: 155, h: 165 },
+            { id: "mid_west", kind: "solid", x: 468, y: 505, w: 138, h: 195 },
+            { id: "mid_east_arch", kind: "solid", x: 866, y: 495, w: 90, h: 20 },
+            makeFading("fade_10a", 970, 432, 86, 1.95, 0.78, 1.2, 0),
+            { id: "east_sanctum", kind: "solid", x: 1076, y: 370, w: 162, h: 24 },
+          ],
+          hazards: [
+            { id: "w10_1", kind: "wisp", baseX: 332, baseY: 425, x: 332, y: 425, ampX: 38, ampY: 25, freq: 1.75, phase: 0.5, r: 12 },
+            { id: "s10_1", kind: "serpent", x: 888, baseY: 483, y: 483, minX: 876, maxX: 946, vx: 76, r: 11 },
+            { id: "w10_2", kind: "wisp", baseX: 1018, baseY: 368, x: 1018, y: 368, ampX: 18, ampY: 54, freq: 1.95, phase: 2.0, r: 13 },
+          ],
+        });
+    }
+  }
+
+  NS.Levels = {
+    TOTAL_LEVELS: LEVEL_META.length,
+    LEVEL_META,
+    buildLevel,
+  };
+})(window);
