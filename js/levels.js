@@ -386,3 +386,172 @@
     };
   }
 
+  function buildLevel(levelNumber) {
+    switch (levelNumber) {
+      case 1: {
+        // Tutorial: 1 Capstan, 1 Barge, 1 Ring
+        return {
+          number: 1,
+          title: LEVEL_META[0].title,
+          subtitle: "Hold [E] or Click to crank the capstan; stop on crimson seals before surges hit.",
+          spawn: { x: 82, y: 486 },
+          canal: { x: 245, y: 605, w: 993, h: 95 },
+          dormantInkSeconds: 24,
+          inkBleedRate: 0.5,
+          currentSchedule: [
+            { duration: 10.0, force: 0.08, label: "CALM" },
+            { duration: 4.5, force: 0.28, label: "EBB" },
+            { duration: 4.5, force: 0.4, label: "SURGE!" },
+          ],
+          platforms: [
+            { id: "west_pier", kind: "solid", x: 42, y: 540, w: 225, h: 160 },
+            { id: "east_pier", kind: "solid", x: 930, y: 515, w: 308, h: 185 },
+          ],
+          barges: [
+            {
+              id: "barge_1",
+              label: "Vellum Skiff",
+              x: 310,
+              startX: 310,
+              targetX: 740,
+              y: 575,
+              w: 165,
+              h: 36,
+              vx: 0,
+              progress: 0,
+              docked: false,
+              chainSide: "left",
+              mooringX: 912,
+              mooringY: 575,
+            },
+          ],
+          capstans: [
+            {
+              id: "cap_1",
+              label: "Apprentice Windlass",
+              cx: 185,
+              cy: 500,
+              floorY: 540,
+              r: 28,
+              angle: 0,
+              totalRotations: 2.0,
+              bargeId: "barge_1",
+              sealAligned: true,
+              lastNotch: 0,
+              haulSpeed: 0.28,
+            },
+          ],
+          rings: [
+            createPuzzleRing({
+              id: "r1",
+              label: "R1",
+              cx: 540,
+              cy: 380,
+              r: 76,
+              teeth: 22,
+              startAngle: -Math.PI,
+              platforms: [{ offsetAngle: -Math.PI * 0.5, radialOffset: 8, w: 70, h: 14 }],
+            }),
+          ],
+          couplings: [{ fromType: "capstan", fromId: "cap_1", toType: "ring", toId: "r1" }],
+          updateRings(state) {
+            const b1 = state.barges[0];
+            const r1 = state.rings[0];
+            const prev = r1.angle;
+            r1.angle = -Math.PI + b1.progress * Math.PI;
+            r1.momentum = r1.angle - prev;
+          },
+          hazards: [],
+        };
+      }
+
+      case 2:
+        return buildStandardTwoCapstan({
+          number: 2,
+          subtitle: "Haul two barges & cross the fading ink ledge once cycling begins.",
+          dormantInkSeconds: 16,
+          inkBleedRate: 0.65,
+          ringCount: 1,
+          currentSchedule: [
+            { duration: 9.0, force: 0.12, label: "CALM" },
+            { duration: 4.5, force: 0.44, label: "SURGE!" },
+            { duration: 7.0, force: 0.22, label: "EBB" },
+          ],
+          platforms: [
+            { id: "west_pier", kind: "solid", x: 42, y: 540, w: 220, h: 160 },
+            { id: "mid_pier", kind: "solid", x: 645, y: 515, w: 185, h: 185 },
+            { id: "step_1", kind: "solid", x: 825, y: 450, w: 94, h: 20 },
+            makeFading("fade_2", 936, 392, 96, 2.9, 1.0, 1.15, 0, true),
+            { id: "east_sanctum", kind: "solid", x: 1052, y: 355, w: 186, h: 26 },
+          ],
+        });
+
+      case 3:
+        return buildStandardTwoCapstan({
+          number: 3,
+          subtitle: "Both capstans feed coupled gears into Puzzle Ring R2.",
+          dormantInkSeconds: 6,
+          inkBleedRate: 0.72,
+          ringCount: 2,
+          currentSchedule: [
+            { duration: 7.5, force: 0.18, label: "EBB" },
+            { duration: 4.8, force: 0.5, label: "SURGE!" },
+            { duration: 6.5, force: 0.12, label: "CALM" },
+          ],
+          platforms: [
+            { id: "west_pier", kind: "solid", x: 42, y: 540, w: 220, h: 160 },
+            { id: "mid_pier", kind: "solid", x: 640, y: 510, w: 185, h: 190 },
+            { id: "step_1", kind: "solid", x: 830, y: 448, w: 88, h: 20 },
+            makeFading("fade_3", 934, 392, 92, 2.5, 0.9, 1.2, 0, true),
+            { id: "east_sanctum", kind: "solid", x: 1044, y: 355, w: 194, h: 26 },
+          ],
+        });
+
+      case 4:
+        return buildStandardTwoCapstan({
+          number: 4,
+          subtitle: "Leap cleanly over the marginalia ink serpent patrolling the mid-pier.",
+          dormantInkSeconds: 0,
+          inkBleedRate: 0.78,
+          ringCount: 2,
+          currentSchedule: [
+            { duration: 7.0, force: 0.22, label: "EBB" },
+            { duration: 4.5, force: 0.56, label: "SURGE!" },
+            { duration: 6.0, force: 0.14, label: "CALM" },
+          ],
+          platforms: [
+            { id: "west_pier", kind: "solid", x: 42, y: 540, w: 220, h: 160 },
+            { id: "mid_pier", kind: "solid", x: 635, y: 510, w: 195, h: 190 },
+            makeFading("fade_4a", 845, 445, 88, 2.4, 0.9, 1.2, 0),
+            { id: "step_4", kind: "solid", x: 948, y: 392, w: 82, h: 18 },
+            { id: "east_sanctum", kind: "solid", x: 1048, y: 355, w: 190, h: 26 },
+          ],
+          hazards: [
+            { id: "s4_1", kind: "serpent", x: 690, y: 498, minX: 648, maxX: 816, vx: 86, r: 12 },
+          ],
+        });
+
+      case 5:
+        return buildStandardTwoCapstan({
+          number: 5,
+          subtitle: "Three coupled rings transfer momentum across staggered fading ledges.",
+          dormantInkSeconds: 0,
+          inkBleedRate: 0.85,
+          ringCount: 3,
+          currentSchedule: [
+            { duration: 6.5, force: 0.24, label: "EBB" },
+            { duration: 4.5, force: 0.6, label: "SURGE!" },
+            { duration: 5.5, force: 0.14, label: "CALM" },
+          ],
+          platforms: [
+            { id: "west_pier", kind: "solid", x: 42, y: 540, w: 220, h: 160 },
+            { id: "mid_pier", kind: "solid", x: 635, y: 510, w: 180, h: 190 },
+            makeFading("fade_5a", 830, 448, 88, 2.25, 0.85, 1.2, 0),
+            makeFading("fade_5b", 936, 396, 88, 2.25, 0.85, 1.2, 2.15),
+            { id: "east_sanctum", kind: "solid", x: 1044, y: 355, w: 194, h: 26 },
+          ],
+          hazards: [
+            { id: "s5_1", kind: "serpent", x: 680, y: 498, minX: 648, maxX: 800, vx: 90, r: 12 },
+          ],
+        });
+
